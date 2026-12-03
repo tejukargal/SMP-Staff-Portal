@@ -58,6 +58,17 @@ function fmtDate(iso: string): string {
   });
 }
 
+function todayDmy(): string {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+function defaultChallanRef(head: string, month: string, year: number): string {
+  const m = normalizeMonth(month);
+  const short = m.charAt(0) + m.slice(1, 3).toLowerCase(); // OCTOBER -> Oct
+  return `Paid Staff ${head} for ${short} ${year}`;
+}
+
 // ── Local types ───────────────────────────────────────────────────────────────
 
 interface SlipAggregate {
@@ -212,8 +223,10 @@ interface EditDeductionModalProps {
 }
 
 function EditDeductionModal({ row, saving, onSave, onClose }: EditDeductionModalProps) {
-  const [paymentDate, setPaymentDate] = useState(isoToDmy(row.saved?.paymentDate ?? ''));
-  const [challanNo,   setChallanNo]   = useState(row.saved?.challanNo ?? '');
+  const [paymentDate, setPaymentDate] = useState(
+    row.saved?.paymentDate ? isoToDmy(row.saved.paymentDate) : todayDmy());
+  const [challanNo,   setChallanNo]   = useState(
+    row.saved?.challanNo || defaultChallanRef(row.head, row.month, row.year));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
