@@ -5,6 +5,8 @@ import {
   Search, Eye, ClipboardList, X, FileText, Sheet,
 } from 'lucide-react';
 import { useStaff } from '@/hooks/useStaff';
+import { useRole } from '@/hooks/useRole';
+import { PendingDeductionsCard } from '@/components/dashboard/PendingDeductionsCard';
 import { getSanctionedPosts } from '@/firebase/firestore';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { DeptBadge } from '@/components/ui/Badge';
@@ -158,6 +160,7 @@ function ExportActions({ onPdf, onXls }: { onPdf: () => void; onXls: () => void 
 
 export default function Dashboard() {
   const { staff, loading } = useStaff();
+  const { isAdmin } = useRole();
   const navigate = useNavigate();
 
   // Sanctioned posts
@@ -491,6 +494,9 @@ export default function Dashboard() {
           </button>
         </div>
       )}
+
+      {/* ── Pending deduction payments (admin only) ──────────────────────── */}
+      {isAdmin && <PendingDeductionsCard />}
 
       {/* ── Row 1: Flat stat cards ───────────────────────────────────────── */}
       <div className="grid grid-cols-4 gap-4">

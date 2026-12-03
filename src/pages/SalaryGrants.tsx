@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Plus, Pencil, Check, X, IndianRupee } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -11,26 +12,9 @@ import {
   getAllSalaryDeductions, upsertSalaryDeduction,
 } from '@/firebase/firestore';
 import type { SalarySlip, SalaryGrant, SalaryDeduction } from '@/types';
+import { MONTH_ORDER, normalizeMonth, shortMonth } from '@/utils/deductionUtils';
 
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const MONTH_ORDER = Object.fromEntries(MONTHS.map((m, i) => [m, i]));
-
-const MONTH_ALIASES: Record<string, string> = {
-  'FEBURARY': 'FEBRUARY', 'FEBRAURY': 'FEBRUARY', 'FEBUARY': 'FEBRUARY',
-  'JANURAY': 'JANUARY',   'JANUERY': 'JANUARY',
-  'MARCHH':  'MARCH',
-  'APIRL':   'APRIL',
-  'SEPTEMBAR': 'SEPTEMBER', 'SEPTMBER': 'SEPTEMBER', 'SEPEMBER': 'SEPTEMBER',
-  'OCTOMBER': 'OCTOBER',  'OCOBER': 'OCTOBER',
-  'NOVMBER': 'NOVEMBER',  'NOVEBER': 'NOVEMBER',
-  'DECMBER': 'DECEMBER',  'DECEBER': 'DECEMBER',
-};
-
-function normalizeMonth(m: string): string {
-  const upper = m.trim().toUpperCase();
-  return MONTH_ALIASES[upper] ?? upper;
-}
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function fmt(n: number): string { return n ? n.toLocaleString('en-IN') : '—'; }
 
@@ -64,9 +48,7 @@ function todayDmy(): string {
 }
 
 function defaultChallanRef(head: string, month: string, year: number): string {
-  const m = normalizeMonth(month);
-  const short = m.charAt(0) + m.slice(1, 3).toLowerCase(); // OCTOBER -> Oct
-  return `Paid Staff ${head} for ${short} ${year}`;
+  return `Paid Staff ${head} for ${shortMonth(month)} ${year}`;
 }
 
 // ── Local types ───────────────────────────────────────────────────────────────
@@ -382,7 +364,9 @@ export default function SalaryGrants() {
   const { isAdmin }   = useRole();
   const { showToast } = useToast();
 
-  const [activeTab,    setActiveTab]    = useState<'grants' | 'deductions'>('grants');
+  const location = useLocation();
+  const [activeTab,    setActiveTab]    = useState<'grants' | 'deductions'>(
+    (location.state as { tab?: string } | null)?.tab === 'deductions' ? 'deductions' : 'grants');
 
   const [slips,        setSlips]        = useState<SalarySlip[]>([]);
   const [grants,       setGrants]       = useState<SalaryGrant[]>([]);

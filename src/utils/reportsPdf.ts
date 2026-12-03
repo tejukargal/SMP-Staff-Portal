@@ -3,6 +3,7 @@ import { autoTable, type CellHookData } from 'jspdf-autotable';
 import type { StaffRecord, SalarySlip } from '@/types';
 import { formatDate, computeServiceYears } from './dateUtils';
 import { buildLicRow, type LicRow } from './salaryUtils';
+import { shortMonth, fmtIsoDate, type PendingDeduction } from './deductionUtils';
 
 // ── Shared constants ──────────────────────────────────────────────────────────
 
@@ -381,6 +382,41 @@ export function exportLicPdf(
     }
   });
   doc.save('SMP_LIC_625.pdf');
+}
+
+// ── Pending Deduction Payments PDF ────────────────────────────────────────────
+
+export function exportPendingDeductionsPdf(rows: PendingDeduction[], monthRange: string, head?: string): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const usableW = 210 - MARGIN * 2;
+
+  const chips: string[] = [];
+  if (monthRange) chips.push(`Salary months: ${monthRange}`);
+  if (head) chips.push(`Head: ${head}`);
+  chips.push(`${rows.length} pending`);
+
+  drawHeader(doc, 'Pending Deduction Payments', chips.join('  ·  '));
+
+  const cols: ColDef<PendingDeduction>[] = [
+    { header: 'Sl',                 halign: 'center', get: (_, i) => i + 1 },
+    { header: 'Pay Month',          halign: 'left',   get: p => `${shortMonth(p.month)} ${p.year}` },
+    { header: 'Head',               halign: 'left',   get: p => p.head },
+    { header: 'Amount',             halign: 'right',  get: p => p.amount ? p.amount.toLocaleString('en-IN') : '—' },
+    { header: 'Status',             halign: 'center', get: () => 'PENDING' },
+    { header: 'Last Payment',       halign: 'left',   get: p => p.lastPaymentDate ? fmtIsoDate(p.lastPaymentDate) : (p.lastPaidMonth ? '—' : 'Never') },
+    { header: 'Last Paid For',      halign: 'left',   get: p => p.lastPaidMonth && p.lastPaidYear ? `${shortMonth(p.lastPaidMonth)} ${p.lastPaidYear}` : '—' },
+    { header: 'Last Challan / Ref', halign: 'left',   get: p => p.lastChallanNo || '—' },
+  ];
+
+  const measure = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const widths  = measureColWidths(measure, cols, rows, usableW, cols.length - 1); // flex: Challan / Ref
+  buildTable(doc, cols, rows, widths, 31, false, data => {
+    if (data.section === 'body' && data.column.index === 4) {
+      data.cell.styles.textColor = [180, 83, 9];
+      data.cell.styles.fontStyle = 'bold';
+    }
+  });
+  doc.save('SMP_Pending_Deductions.pdf');
 }
 
 // ── Dispatch helper — picks the right exporter per report key ─────────────────

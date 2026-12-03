@@ -1,7 +1,9 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Printer, Download, Search, X, FileText, Pencil, Check } from 'lucide-react';
 import { useStaff } from '@/hooks/useStaff';
 import { useRole } from '@/hooks/useRole';
+import { usePendingDeductions } from '@/hooks/usePendingDeductions';
 import { Button } from '@/components/ui/Button';
 import { DeptBadge, StatusBadge } from '@/components/ui/Badge';
 import { PageSpinner } from '@/components/ui/Spinner';
@@ -9,11 +11,12 @@ import { StaffTable } from '@/components/staff/StaffTable';
 import { Table, Thead, Th, Tr, Td } from '@/components/ui/Table';
 import { formatDate, computeServiceYears, computeDOR } from '@/utils/dateUtils';
 import { exportStaffToExcel, exportReportToExcel } from '@/utils/exportUtils';
-import { exportReportPdf } from '@/utils/reportsPdf';
+import { exportReportPdf, exportPendingDeductionsPdf } from '@/utils/reportsPdf';
+import { shortMonth, fmtIsoDate, monthRangeLabel, PENDING_MONTH_COUNT, type PendingDeduction } from '@/utils/deductionUtils';
 import { buildLatestSlipMap, buildLicRow } from '@/utils/salaryUtils';
 import { getAllSalarySlips, updateStaff } from '@/firebase/firestore';
 import type { StaffRecord, SalarySlip } from '@/types';
-import { DEPARTMENTS, STATUSES, DESIGNATIONS, DEPT_COLORS } from '@/constants/enums';
+import { DEPARTMENTS, STATUSES, DESIGNATIONS, DEPT_COLORS, DEDUCTION_HEADS } from '@/constants/enums';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -25,7 +28,8 @@ type ReportKey =
   | 'by-designation'
   | 'contact-dir'
   | 'dor-list'
-  | 'lic-625';
+  | 'lic-625'
+  | 'pending-ded';
 
 interface ReportDef { key: ReportKey; label: string; title: string; }
 
@@ -38,7 +42,21 @@ const REPORTS: ReportDef[] = [
   { key: 'contact-dir',      label: 'Contact Directory',title: 'Contact Directory' },
   { key: 'dor-list',         label: 'DOR List',         title: 'Date of Retirement List' },
   { key: 'lic-625',          label: 'LIC 6.25%',        title: 'LIC 6.25% Report' },
+  { key: 'pending-ded',      label: 'Pending Deductions', title: `Pending Deduction Payments — Last ${PENDING_MONTH_COUNT} Salary Months` },
 ];
+
+function pendingExportRow(p: PendingDeduction, i: number): Record<string, unknown> {
+  return {
+    SL: i + 1,
+    'PAY MONTH': `${shortMonth(p.month)} ${p.year}`,
+    HEAD: p.head,
+    AMOUNT: p.amount,
+    STATUS: 'PENDING',
+    'LAST PAYMENT DATE': p.lastPaymentDate ? fmtIsoDate(p.lastPaymentDate) : '',
+    'LAST PAID FOR': p.lastPaidMonth && p.lastPaidYear ? `${shortMonth(p.lastPaidMonth)} ${p.lastPaidYear}` : '',
+    'LAST CHALLAN / REF': p.lastChallanNo,
+  };
+}
 
 // ── Base dataset per report ────────────────────────────────────────────────────
 
@@ -80,17 +98,31 @@ const SEL = 'rounded-lg border border-sky-100 px-2.5 py-1.5 text-xs bg-white/80 
 export default function Reports() {
   const { staff, loading, refetch } = useStaff();
   const { isAdmin } = useRole();
+  const location = useLocation();
 
   const [editingLic, setEditingLic] = useState<StaffRecord | null>(null);
   const [savingLic,  setSavingLic]  = useState(false);
 
-  const [active,       setActive]  = useState<ReportKey>('staff-list');
+  const [active,       setActive]  = useState<ReportKey>(() => {
+    const tab = (location.state as { tab?: string } | null)?.tab;
+    return REPORTS.some(r => r.key === tab) ? tab as ReportKey : 'staff-list';
+  });
   const [search,       setSearch]  = useState('');
   const [fDept,        setFDept]   = useState('');
   const [fType,        setFType]   = useState('');
   const [fStatus,      setFStat]   = useState('');
   const [fDesig,       setFDesig]  = useState('');
   const [fCategory,    setFCat]    = useState('');
+  const [fHead,        setFHead]   = useState('');
+
+  // ── Pending deduction payments (admin only) ─────────────────────────────────
+  const pending = usePendingDeductions(isAdmin);
+  const pendingRows = useMemo(
+    () => fHead ? pending.items.filter(p => p.head === fHead) : pending.items,
+    [pending.items, fHead],
+  );
+  const visibleReports = useMemo(() => REPORTS.filter(r => r.key !== 'pending-ded' || isAdmin), [isAdmin]);
+  const isPending = active === 'pending-ded';
 
   // ── Salary slips (for LIC 6.25% report) ──────────────────────────────────────
   const [slips, setSlips] = useState<SalarySlip[]>([]);
@@ -127,7 +159,7 @@ export default function Reports() {
 
   const switchTab = (key: ReportKey) => {
     setActive(key);
-    setSearch(''); setFDept(''); setFType(''); setFStat(''); setFDesig(''); setFCat('');
+    setSearch(''); setFDept(''); setFType(''); setFStat(''); setFDesig(''); setFCat(''); setFHead('');
   };
 
   // ── Derived category options (from actual data) ─────────────────────────────
@@ -167,11 +199,13 @@ export default function Reports() {
   }, [displayData]);
 
   const activeDef  = REPORTS.find(r => r.key === active)!;
-  const hasFilters = !!(search || fDept || fType || fStatus || fDesig || fCategory);
-  const clearAll   = () => { setSearch(''); setFDept(''); setFType(''); setFStat(''); setFDesig(''); setFCat(''); };
+  const hasFilters = isPending ? !!fHead : !!(search || fDept || fType || fStatus || fDesig || fCategory);
+  const clearAll   = () => { setSearch(''); setFDept(''); setFType(''); setFStat(''); setFDesig(''); setFCat(''); setFHead(''); };
 
   const handleExport = () => {
-    if (active === 'staff-list') {
+    if (isPending) {
+      exportReportToExcel(pendingRows.map(pendingExportRow), 'Pending Deductions', 'SMP_Pending_Deductions');
+    } else if (active === 'staff-list') {
       exportStaffToExcel(displayData, 'SMP_Staff_List');
     } else {
       exportReportToExcel(displayData.map(s => toExportRow(active, s, slipMap)), activeDef.title, `SMP_${active}`);
@@ -179,6 +213,10 @@ export default function Reports() {
   };
 
   const handlePdf = () => {
+    if (isPending) {
+      setTimeout(() => exportPendingDeductionsPdf(pendingRows, monthRangeLabel(pending.months), fHead || undefined), 0);
+      return;
+    }
     setTimeout(() => exportReportPdf(active, displayData, {
       search: search || undefined,
       dept: fDept || undefined,
@@ -224,7 +262,7 @@ export default function Reports() {
           className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
           style={{ width: 380, flexShrink: 0 }}
         >
-          {REPORTS.map(r => (
+          {visibleReports.map(r => (
             <button
               key={r.key}
               onClick={() => switchTab(r.key)}
@@ -269,6 +307,30 @@ export default function Reports() {
         className="flex-shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl border border-sky-100"
         style={{ background: 'rgba(255,255,255,0.70)', backdropFilter: 'blur(8px)', boxShadow: '0 1px 4px 0 rgba(14,165,233,0.06)' }}
       >
+        {isPending ? (
+          <>
+            <span className="text-xs text-gray-500">
+              Salary months: <strong className="text-gray-700">{monthRangeLabel(pending.months) || '—'}</strong>
+            </span>
+            <div className="w-px h-4 bg-sky-100 shrink-0" />
+            <select value={fHead} onChange={e => setFHead(e.target.value)} className={SEL}>
+              <option value="">All Heads</option>
+              {DEDUCTION_HEADS.map(h => <option key={h.label} value={h.label}>{h.label}</option>)}
+            </select>
+            {fHead && (
+              <button
+                onClick={clearAll}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors"
+              >
+                <X className="w-3 h-3" /> Clear
+              </button>
+            )}
+            <span className="ml-auto text-[11px] text-gray-400 shrink-0 tabular-nums">
+              {pendingRows.length} pending
+              {fHead && <span className="text-sky-500"> · filtered</span>}
+            </span>
+          </>
+        ) : (<>
         {/* Search */}
         <div className="flex items-center gap-1.5 min-w-44 flex-1">
           <Search className="w-3.5 h-3.5 text-sky-400 shrink-0" />
@@ -341,9 +403,27 @@ export default function Reports() {
           {displayData.length} record{displayData.length !== 1 ? 's' : ''}
           {hasFilters && <span className="text-sky-500"> · filtered</span>}
         </span>
+        </>)}
       </div>
 
       {/* ── Count chips ──────────────────────────────────────────────────────── */}
+      {isPending ? (
+        <div className="flex-shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 bg-white/80 border border-amber-200 rounded-full px-2.5 py-0.5 shrink-0">
+            <span className="text-[11px] text-amber-600 font-semibold">Pending</span>
+            <span className="text-[11px] font-bold text-gray-800">{pendingRows.length}</span>
+          </div>
+          {pending.months.length > 0 && <span className="text-sky-200 text-xs select-none shrink-0">·</span>}
+          {pending.months.map(m => (
+            <div key={m.key} className="flex items-center gap-1 bg-white/80 border border-sky-100 rounded-full px-2.5 py-0.5 shrink-0">
+              <span className="text-[11px] text-gray-500 font-medium">{shortMonth(m.month)} {m.year}</span>
+              <span className="text-[11px] font-bold text-gray-800">
+                {pendingRows.filter(p => p.month === m.month && p.year === m.year).length}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="flex-shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-1 bg-white/80 border border-sky-100 rounded-full px-2.5 py-0.5 shrink-0" style={{ boxShadow: '0 1px 3px rgba(14,165,233,0.07)' }}>
           <span className="text-[11px] text-sky-500 font-semibold">Total</span>
@@ -371,6 +451,7 @@ export default function Reports() {
           </>
         )}
       </div>
+      )}
 
       {/* ── Report title ─────────────────────────────────────────────────────── */}
       <div className="flex-shrink-0">
@@ -378,7 +459,14 @@ export default function Reports() {
       </div>
 
       {/* ── Content ──────────────────────────────────────────────────────────── */}
-      {active === 'staff-list' ? (
+      {isPending ? (
+        <PendingDeductionsTable
+          rows={pendingRows}
+          loading={pending.loading}
+          error={pending.error}
+          className="flex-1 min-h-0"
+        />
+      ) : active === 'staff-list' ? (
         <StaffTable
           staff={displayData}
           loading={false}
@@ -412,6 +500,42 @@ export default function Reports() {
 }
 
 // ── Report renderers ────────────────────────────────────────────────────────────
+
+function PendingDeductionsTable({ rows, loading, error, className }: {
+  rows: PendingDeduction[]; loading: boolean; error: string | null; className?: string;
+}) {
+  if (loading) return <div className="py-16 text-center text-sm text-gray-400">Loading deduction payments…</div>;
+  if (error)   return <div className="py-16 text-center text-sm text-red-500">{error}</div>;
+  if (rows.length === 0) {
+    return <div className="py-16 text-center text-sm text-emerald-600">No pending deduction payments in the last {PENDING_MONTH_COUNT} salary months</div>;
+  }
+  return (
+    <Table className={className}>
+      <Thead>
+        <tr>
+          <Th>Sl</Th><Th>Pay Month</Th><Th>Head</Th><Th className="text-right">Amount</Th>
+          <Th className="text-center">Status</Th><Th>Last Payment Date</Th><Th>Last Paid For</Th><Th>Last Challan / Ref</Th>
+        </tr>
+      </Thead>
+      <tbody>
+        {rows.map((p, i) => (
+          <Tr key={`${p.month}_${p.year}_${p.head}`}>
+            <Td className="font-mono text-xs text-gray-400 w-10">{i + 1}</Td>
+            <Td className="font-medium whitespace-nowrap">{shortMonth(p.month)} {p.year}</Td>
+            <Td className="font-semibold">{p.head}</Td>
+            <Td className="text-right tabular-nums">{p.amount ? p.amount.toLocaleString('en-IN') : '—'}</Td>
+            <Td className="text-center">
+              <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">PENDING</span>
+            </Td>
+            <Td className="whitespace-nowrap">{p.lastPaymentDate ? fmtIsoDate(p.lastPaymentDate) : <span className="text-gray-300">{p.lastPaidMonth ? '—' : 'Never'}</span>}</Td>
+            <Td className="whitespace-nowrap">{p.lastPaidMonth && p.lastPaidYear ? `${shortMonth(p.lastPaidMonth)} ${p.lastPaidYear}` : '—'}</Td>
+            <Td className="text-xs text-gray-600">{p.lastChallanNo || '—'}</Td>
+          </Tr>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
 
 function ReportTable({ reportKey, data, slipMap, className, isAdmin, onEditLic }: {
   reportKey: ReportKey; data: StaffRecord[]; slipMap: Map<string, SalarySlip>; className?: string;
