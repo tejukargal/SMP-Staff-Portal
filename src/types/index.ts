@@ -90,9 +90,13 @@ export type StaffType = 'TEACHING' | 'NON-TEACHING';
 
 export type UserRole = 'admin' | 'viewer';
 
+export type Salutation = 'Sri.' | 'Smt.' | 'Kum.' | 'Dr.' | 'Prof.';
+
 export interface StaffRecord {
   id?: string;
   sl: number;
+  /** Title printed on certificates; remembered when a relieving order is issued. */
+  salutation?: Salutation;
   name: string;
   empId: string;
   designation: DesignationEnum;
@@ -138,6 +142,58 @@ export interface StaffRecord {
   dateOfDeceased?: string;
   dateOfResignation?: string;
   dateOfTransfer?: string;
+}
+
+// ── Certificates ─────────────────────────────────────────────────────
+
+export type RelievingOccasion =
+  | 'VALUATION'
+  | 'TRAINING'
+  | 'EXAM_DUTY'
+  | 'PRACTICAL_EXAM'
+  | 'MEETING'
+  | 'OTHER';
+
+/** 'open' runs from the start date till the end of the work. */
+export type RelievingPeriodMode = 'single' | 'range' | 'open';
+
+/** The staff member as printed: a snapshot, not a live link to the staff record. */
+export interface RelievingPerson {
+  staffId: string;
+  empId: string;
+  salutation: Salutation;
+  name: string;
+  designation: string;
+  department: string;
+}
+
+/** Everything in a relieving order that is common to all staff issued together. */
+export interface RelievingDetails {
+  issueDate: string; // ISO yyyy-MM-dd, as are the other dates
+  addressee: string; // one line per printed line, without the leading "To,"
+  occasion: RelievingOccasion;
+  workTitle: string;
+  details: string;
+  venue: string;
+  authority: string;
+  letterNo: string;
+  letterDate: string;
+  periodMode: RelievingPeriodMode;
+  from: string;
+  to: string;
+  /** Hand-edited wording; `{staff}` marks where the person's details are printed. */
+  bodyOverride?: string;
+}
+
+export interface RelievingOrder extends RelievingPerson, RelievingDetails {
+  id: string;
+  refYear: number;
+  /** 0 = issued without a serial number. */
+  serial: number;
+  refNo: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LicPolicy {

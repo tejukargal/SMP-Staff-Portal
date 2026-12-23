@@ -1,4 +1,4 @@
-import type { DesignationEnum, DeptEnum, StatusEnum } from '@/types';
+import type { DesignationEnum, DeptEnum, StatusEnum, Salutation } from '@/types';
 
 export const DESIGNATIONS: DesignationEnum[] = [
   'PRINCIPAL',
@@ -31,6 +31,42 @@ export const DEPARTMENTS: DeptEnum[] = [
   'SCIENCE',
   'ELECTRICAL',
 ];
+
+export const SALUTATIONS: Salutation[] = ['Sri.', 'Smt.', 'Kum.', 'Dr.', 'Prof.'];
+
+/** Designations as printed on certificates. */
+export const DESIGNATION_FULL: Record<DesignationEnum, string> = {
+  'PRINCIPAL':         'Principal',
+  'SUPDT.':            'Superintendent',
+  'FDC':               'First Division Clerk',
+  'SDC':               'Second Division Clerk',
+  'TYPIST':            'Typist',
+  'GROUP D':           'Group D',
+  'SEL GR LECT':       'Sel. Grade Lecturer',
+  'LECTURER':          'Lecturer',
+  'INSTRUCTOR':        'Instructor',
+  'ASST. INST':        'Assistant Instructor',
+  'MECHANIC':          'Mechanic',
+  'HELPER':            'Helper',
+  'SYS. ANALIST':      'System Analyst',
+  'OPERATOR':          'Operator',
+  'HOD':               'Head of the Department',
+  'LIBRARIAN':         'Librarian',
+  'ENGLISH PART TIME': 'Part Time Lecturer in English',
+  'ATTENDER':          'Attender',
+  'OTHER':             '',
+};
+
+/** Departments as printed on certificates. */
+export const DEPT_FULL: Record<DeptEnum, string> = {
+  OFFICE:     'Office',
+  ME:         'Mechanical Engg.',
+  CE:         'Civil Engg.',
+  EC:         'Electronics & Communication Engg.',
+  CS:         'Computer Science & Engg.',
+  SCIENCE:    'Science',
+  ELECTRICAL: 'Electrical & Electronics Engg.',
+};
 
 export const STATUSES: StatusEnum[] = [
   'IN SERVICE',

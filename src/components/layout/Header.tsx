@@ -15,6 +15,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/staff/new':  'Add New Staff',
   '/salary':     'Salary Bill',
   '/reports':    'Reports',
+  '/certificates': 'Certificates',
   '/settings':   'Settings',
 };
 

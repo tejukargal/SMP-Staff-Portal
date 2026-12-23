@@ -9,6 +9,7 @@ import { ImportModal } from '@/components/staff/ImportModal';
 import { LeaveModal } from '@/components/staff/LeaveModal';
 import { LicModal } from '@/components/staff/LicModal';
 import { SalaryCertificateModal } from '@/components/staff/SalaryCertificateModal';
+import { RelievingOrderModal } from '@/components/certificates/RelievingOrderModal';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -37,6 +38,7 @@ export default function StaffList() {
   const [leaveTarget, setLeaveTarget] = useState<StaffRecord | null>(null);
   const [licTarget, setLicTarget]     = useState<StaffRecord | null>(null);
   const [certTarget, setCertTarget]   = useState<StaffRecord | null>(null);
+  const [relieveTarget, setRelieveTarget] = useState<StaffRecord | null>(null);
 
   const filtered = useMemo(() => {
     const q = filters.search.trim().toUpperCase();
@@ -168,6 +170,7 @@ export default function StaffList() {
         onLeave={(s) => setLeaveTarget(s)}
         onLic={(s) => setLicTarget(s)}
         onCertificate={(s) => setCertTarget(s)}
+        onRelieve={(s) => setRelieveTarget(s)}
         className="flex-1 min-h-0"
       />
 
@@ -208,6 +211,20 @@ export default function StaffList() {
         staff={certTarget}
         onClose={() => setCertTarget(null)}
       />
+
+      {/* Relieving order modal */}
+      {relieveTarget && (
+        <RelievingOrderModal
+          mode="new"
+          staff={staff}
+          initialStaff={relieveTarget}
+          onClose={() => setRelieveTarget(null)}
+          onSaved={(orders) => {
+            showToast('success', `Relieving order saved: ${orders.map((o) => o.refNo).join(', ')}`);
+            refetch();
+          }}
+        />
+      )}
 
       {/* Import modal */}
       <ImportModal

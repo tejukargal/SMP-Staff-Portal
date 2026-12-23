@@ -65,5 +65,14 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create, update, delete: if isAdmin();
     }
+
+    match /relievingOrders/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Certificate serial numbers (est__{year})
+    match /counters/{docId} {
+      allow read, write: if isAdmin();
+    }
   }
 }

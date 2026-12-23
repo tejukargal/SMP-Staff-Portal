@@ -41,6 +41,8 @@ Path alias `@/` resolves to `src/`. Firebase config is loaded from `VITE_FIREBAS
 | `pendingUsers` | email (lowercase) | Pre-provisioned users awaiting first login |
 | `sanctionedPosts` | `{dept}_{designation}` | Authorised headcount per dept+designation |
 | `vacancyEvents` | auto | VacancyEvent (vacancy/fill history) |
+| `relievingOrders` | auto | RelievingOrder (snapshot of the staff member as printed). Admin-only read/write |
+| `counters` | `est__{year}` | Serial numbers in use for `SMP/EST/{year}/n` references. Admin-only read/write |
 
 All Firestore CRUD is in `src/firebase/firestore.ts`. IndexedDB offline persistence is enabled there.
 
@@ -90,12 +92,19 @@ Vacancy stats on the Dashboard and VacancyRegister are computed at runtime: `san
 | `/staff/new`, `/staff/:id/edit` | `StaffForm` | Admin only |
 | `/settings` | `Settings` | Admin only |
 | `/vacancy-register` | `VacancyRegister` | Admin only |
+| `/certificates` | `Certificates` | Admin only |
 
 ### Reports & Exports
 
 `Reports` page (`src/pages/Reports.tsx`) offers 7 report tabs: Staff List, Retired Staff, Service Register, Seniority List, By Designation, Contact Directory, DOR List. Each supports filter by dept/type/status/designation/category. Export options: Excel (xlsx), PDF (jsPDF + autotable via `src/utils/reportsPdf.ts`), browser print.
 
 `SalaryBill` exports to Excel via `exportSalaryBillToExcel` and prints via `window.print()`. The print-only `SalaryBillPrint` component is hidden on screen with `no-print` CSS.
+
+### Certificates
+
+`src/pages/Certificates.tsx` is a tab shell (`?tab=`) driven by its `CERT_TABS` array; Relieving Orders is the first tab. Orders are also issued from the Staff List right-click menu. To add a certificate: add its types, a document builder in `src/utils/certificates/` using `buildLetterDocument` (letterhead, A4 page, shrink-to-fit) and `openPrintHtml`, a register view in `src/components/certificates/`, a rules entry, and a `CERT_TABS` entry.
+
+Firestore access is in `src/firebase/certificates.ts` (not `firestore.ts`). Serials are claimed in a transaction through `counters/est__{year}`; establishment certificates should share this series. Serial `0` means the reference has no number.
 
 ### Enums & Constants (`src/constants/enums.ts`)
 
