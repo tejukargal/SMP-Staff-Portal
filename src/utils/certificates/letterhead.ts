@@ -77,7 +77,10 @@ export interface LetterPage {
   contentHTML: string;
 }
 
-function pageHTML(p: LetterPage, logo: string): string {
+/** One A4 sheet on the institute letterhead. */
+export function letterPage(p: LetterPage): string {
+  // Print windows and previews don't share the app's base URL, so the logo needs an absolute one.
+  const logo = esc(new URL(logoUrl, window.location.origin).href);
   return `<section class="page">
   <div class="lh">
     <div class="code">[Inst. Code: 308]</div>
@@ -94,14 +97,17 @@ function pageHTML(p: LetterPage, logo: string): string {
 </section>`;
 }
 
-/** A complete print document on the institute letterhead, one A4 sheet per page given. */
-export function buildLetterDocument(title: string, css: string, pages: LetterPage[]): string {
-  // Print windows and previews don't share the app's base URL, so the logo needs an absolute one.
-  const logo = esc(new URL(logoUrl, window.location.origin).href);
+/** A complete print document from ready-made A4 sheets: `letterPage`s or plain `<section class="page">`s. */
+export function buildPrintDocument(title: string, css: string, sheets: string[]): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>${esc(title)}</title>
 <style>${CSS}${css}</style></head>
-<body>${pages.map((p) => pageHTML(p, logo)).join('\n')}
+<body>${sheets.join('\n')}
 <script>${FIT_SCRIPT}</script>
 </body></html>`;
+}
+
+/** A complete print document on the institute letterhead, one A4 sheet per page given. */
+export function buildLetterDocument(title: string, css: string, pages: LetterPage[]): string {
+  return buildPrintDocument(title, css, pages.map(letterPage));
 }

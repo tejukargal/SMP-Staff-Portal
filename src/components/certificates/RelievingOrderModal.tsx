@@ -1,21 +1,25 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, FileOutput, Printer, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, FileOutput, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import {
   createRelievingOrders, estRefNo, getRelievingOrders, peekNextEstSerial, updateRelievingOrder,
   type SerialChoice, type TitleUpdates,
 } from '@/firebase/certificates';
 import { DEPT_FULL, DESIGNATION_FULL, SALUTATIONS } from '@/constants/enums';
+import { useStaffDetails } from '@/hooks/useStaffDetails';
 import { dmy, isIsoDate, todayIso } from '@/utils/certificates/letterhead';
 import { openPrintHtml } from '@/utils/certificates/printHtml';
 import {
   buildRelievingOrderHTML, buildRelievingTemplate, OCCASION_ORDER, OCCASIONS, occasionDefaults,
   periodShort, periodsOverlap, STAFF_MARK,
 } from '@/utils/certificates/relievingOrder';
+import { buildStaffDetailsHTML, cleanStaffDetails } from '@/utils/certificates/staffDetails';
 import type {
-  RelievingDetails, RelievingOccasion, RelievingOrder, RelievingPeriodMode, RelievingPerson, Salutation, StaffRecord,
+  RelievingDetails, RelievingOccasion, RelievingOrder, RelievingPeriodMode, RelievingPerson, Salutation, StaffDetails, StaffRecord,
 } from '@/types';
 import { DmyDateInput, FIELD, Label, ScaledPreview, Section, Segmented } from './certFormKit';
+import { StaffDetailsFields } from './StaffDetailsFields';
+import { StaffSearch } from './StaffSearch';
 
 interface Props {
   mode: 'new' | 'edit' | 'duplicate';
@@ -31,6 +35,11 @@ const PERIOD_OPTIONS: { value: RelievingPeriodMode; label: string }[] = [
   { value: 'open', label: 'From – till the end' },
   { value: 'range', label: 'From – To' },
   { value: 'single', label: 'One day' },
+];
+
+const PREVIEW_OPTIONS: { value: 'order' | 'form'; label: string }[] = [
+  { value: 'order', label: 'Relieving order' },
+  { value: 'form', label: 'Details of Staff' },
 ];
 
 const OCCASION_OPTIONS = OCCASION_ORDER.map((o) => ({ value: o, label: OCCASIONS[o].label }));
@@ -138,7 +147,9 @@ export function RelievingOrderModal(props: Props) {
   const [serialText, setSerialText] = useState(isEdit && order.serial ? String(order.serial) : '');
   const [nextSerial, setNextSerial] = useState(0);
   const [history, setHistory] = useState<RelievingOrder[]>([]);
-  const [search, setSearch] = useState('');
+  const [formChoice, setFormChoice] = useState<boolean | null>(null);
+  const [openForm, setOpenForm] = useState('');
+  const [previewDoc, setPreviewDoc] = useState<'order' | 'form'>('order');
   const [previewIndex, setPreviewIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -156,6 +167,15 @@ export function RelievingOrderModal(props: Props) {
     peekNextEstSerial(refYear).then((n) => { if (!cancelled) setNextSerial(n); }).catch(() => {});
     return () => { cancelled = true; };
   }, [refYear]);
+
+  // Details of Staff, issued along with the order
+  const staffIds = useMemo(() => people.map((p) => p.staffId), [people]);
+  const usualForm = !isEdit && (details.occasion === 'VALUATION' || details.occasion === 'TRAINING');
+  const [formsWanted, setFormsWanted] = useState(usualForm);
+  const forms = useStaffDetails(staff, staffIds, formsWanted, isEdit ? order.id : undefined);
+  const hasSavedForm = !!forms.saved;
+  const withForms = hasSavedForm || (formChoice ?? usualForm);
+  useEffect(() => setFormsWanted(withForms), [withForms]);
 
   function set(patch: Partial<RelievingDetails>) {
     setDetails((d) => ({ ...d, ...patch }));
@@ -181,15 +201,6 @@ export function RelievingOrderModal(props: Props) {
     });
   }
 
-  const matches = useMemo(() => {
-    const q = search.trim().toUpperCase();
-    if (!q) return [];
-    return staff
-      .filter((s) => s.status === 'IN SERVICE' && !people.some((p) => p.staffId === s.id))
-      .filter((s) => s.name.toUpperCase().includes(q) || s.empId.includes(q))
-      .slice(0, 6);
-  }, [staff, people, search]);
-
   const clashes = useMemo(() => {
     if (!isIsoDate(details.from) || (details.periodMode === 'range' && !isIsoDate(details.to))) return [];
     return history.filter((o) =>
@@ -206,7 +217,8 @@ export function RelievingOrderModal(props: Props) {
   const serial: SerialChoice = serialAuto ? 'auto' : serialText ? Number(serialText) : 'none';
   const firstSerial = serial === 'auto' ? nextSerial : serial === 'none' ? 0 : serial;
   const shown = Math.min(previewIndex, Math.max(0, people.length - 1));
-  const previewHtml = useDeferredValue(buildRelievingOrderHTML([{
+  const showForm = previewDoc === 'form' && withForms && people.length > 0;
+  const previewHtml = useDeferredValue(showForm ? buildStaffDetailsHTML([forms.get(people[shown].staffId)]) : buildRelievingOrderHTML([{
     ...details,
     ...(people[shown] ?? SAMPLE_PERSON),
     refNo: estRefNo(refYear, firstSerial ? firstSerial + shown : 0),
@@ -215,6 +227,10 @@ export function RelievingOrderModal(props: Props) {
   async function save(print: boolean) {
     const problem = validate(details, people, serial);
     if (problem) { setError(problem); return; }
+    if (withForms && forms.failed) {
+      setError('Earlier Details of Staff forms could not be loaded. Try again, or untick that section.');
+      return;
+    }
 
     // Opened inside the click; after the await the browser would block it
     const printWindow = print ? window.open('', '_blank') : null;
@@ -227,10 +243,13 @@ export function RelievingOrderModal(props: Props) {
         if (record && record.salutation !== p.salutation) titles[p.staffId] = p.salutation;
       }
       const data = clean(details);
+      const staffForms: Record<string, StaffDetails> = withForms
+        ? Object.fromEntries(staffIds.map((id) => [id, cleanStaffDetails(forms.get(id))]))
+        : {};
       const saved = isEdit
-        ? [await updateRelievingOrder(order, data, people[0], serial, titles)]
-        : await createRelievingOrders(data, people, serial, titles);
-      if (print) openPrintHtml(buildRelievingOrderHTML(saved), printWindow);
+        ? [await updateRelievingOrder(order, data, people[0], serial, titles, staffForms[people[0].staffId])]
+        : await createRelievingOrders(data, people, serial, titles, staffForms);
+      if (print) openPrintHtml(buildRelievingOrderHTML(saved, (o) => staffForms[o.staffId]), printWindow);
       onSaved(saved);
       onClose();
     } catch (e) {
@@ -305,29 +324,11 @@ export function RelievingOrderModal(props: Props) {
 
               {!isEdit && (
                 <div>
-                  <input
-                    className={FIELD}
-                    aria-label="Add staff"
-                    placeholder={people.length ? 'Add another staff member by name or Emp ID' : 'Search staff by name or Emp ID'}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                  <StaffSearch
+                    staff={staff}
+                    chosenIds={staffIds}
+                    onPick={(s) => { setPeople((list) => [...list, toPerson(s)]); setError(''); }}
                   />
-                  {search.trim() && (
-                    <div className="mt-1 rounded-lg border border-[#E5E7EB] overflow-hidden">
-                      {matches.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => { setPeople((list) => [...list, toPerson(s)]); setSearch(''); setError(''); }}
-                          className="w-full flex items-baseline gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-sky-50 cursor-pointer"
-                        >
-                          <span className="font-medium text-[#111827]">{s.name}</span>
-                          <span className="text-[10px] text-[#6B7280]">{s.designation} · {s.dept}</span>
-                        </button>
-                      ))}
-                      {!matches.length && <p className="px-2.5 py-1.5 text-xs text-[#9CA3AF]">No more in-service staff match</p>}
-                    </div>
-                  )}
                   {people.length > 1 && (
                     <p className="mt-1.5 text-[11px] text-[#6B7280]">{people.length} separate orders will be issued, one for each person.</p>
                   )}
@@ -461,12 +462,47 @@ export function RelievingOrderModal(props: Props) {
                 )}
               </p>
             </Section>
+
+            <Section title="Details of Staff">
+              <label className="flex items-center gap-2 text-xs text-[#374151]">
+                <input
+                  type="checkbox"
+                  checked={withForms}
+                  disabled={hasSavedForm}
+                  onChange={(e) => { setFormChoice(e.target.checked); setError(''); }}
+                />
+                Also issue Details of Staff, printed after {people.length > 1 ? 'each' : 'the'} order
+              </label>
+              {hasSavedForm && <p className="text-[11px] text-[#6B7280]">Already issued with this order. It can be deleted in the Details of Staff tab.</p>}
+              {withForms && !people.length && <p className="text-[11px] text-[#6B7280]">Add staff above to fill in their details.</p>}
+              {withForms && people.map((p, i) => {
+                const expanded = people.length === 1 || openForm === p.staffId;
+                return (
+                  <div key={p.staffId} className="rounded-lg border border-[#E5E7EB] p-2.5 space-y-2.5">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => { setOpenForm(expanded ? '' : p.staffId); setPreviewIndex(i); setPreviewDoc('form'); }}
+                      className="w-full flex items-center gap-1.5 text-left text-xs font-semibold text-[#111827] cursor-pointer"
+                    >
+                      {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      {p.name}
+                    </button>
+                    {expanded && <StaffDetailsFields staffId={p.staffId} state={forms} />}
+                  </div>
+                );
+              })}
+            </Section>
           </div>
 
           {/* Preview. The scrollbar gutter is reserved so that the scrollbar can't resize the preview in a loop. */}
           <div className="hidden lg:block overflow-y-auto border-l border-[#F0F2F5] bg-[#F8FAFC] px-5 py-4 [scrollbar-gutter:stable]">
             <div className="flex items-center justify-between h-6 mb-2 text-[11px] text-[#6B7280]">
-              <span>Preview{isIsoDate(details.issueDate) ? ` · ${dmy(details.issueDate)}` : ''}</span>
+              {withForms && people.length > 0 ? (
+                <Segmented value={previewDoc} options={PREVIEW_OPTIONS} onChange={setPreviewDoc} />
+              ) : (
+                <span>Preview{isIsoDate(details.issueDate) ? ` · ${dmy(details.issueDate)}` : ''}</span>
+              )}
               {people.length > 1 && (
                 <span className="flex items-center gap-1">
                   <button type="button" aria-label="Previous order" disabled={shown === 0} onClick={() => setPreviewIndex(shown - 1)} className="p-0.5 rounded hover:bg-white disabled:opacity-30 cursor-pointer">
@@ -487,8 +523,8 @@ export function RelievingOrderModal(props: Props) {
         <div className="shrink-0 px-5 py-3 border-t border-[#F0F2F5] flex items-center gap-2">
           <p role="alert" className="flex-1 min-w-0 text-xs text-red-600">{error}</p>
           <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="secondary" size="sm" onClick={() => { void save(false); }} disabled={saving}>Save</Button>
-          <Button size="sm" onClick={() => { void save(true); }} loading={saving}>
+          <Button variant="secondary" size="sm" onClick={() => { void save(false); }} disabled={saving || forms.loading}>Save</Button>
+          <Button size="sm" onClick={() => { void save(true); }} loading={saving} disabled={forms.loading}>
             <Printer className="w-3.5 h-3.5" />
             Save &amp; Print
           </Button>

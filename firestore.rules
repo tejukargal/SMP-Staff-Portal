@@ -70,6 +70,11 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Holds bank details, so viewers cannot read it
+    match /staffDetailForms/{docId} {
+      allow read, write: if isAdmin();
+    }
+
     // Certificate serial numbers (est__{year})
     match /counters/{docId} {
       allow read, write: if isAdmin();

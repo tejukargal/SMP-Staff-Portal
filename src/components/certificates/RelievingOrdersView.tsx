@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { SkeletonRow } from '@/components/ui/Spinner';
 import { Table, Td, Th, Thead, Tr } from '@/components/ui/Table';
 import { useToast } from '@/components/ui/Toast';
-import { deleteRelievingOrder, getRelievingOrders } from '@/firebase/certificates';
+import { deleteRelievingOrder, getRelievingOrders, getStaffDetailForms } from '@/firebase/certificates';
 import { useStaff } from '@/hooks/useStaff';
 import { dmy } from '@/utils/certificates/letterhead';
 import { openPrintHtml } from '@/utils/certificates/printHtml';
@@ -13,7 +13,7 @@ import {
   buildRelievingOrderHTML, OCCASION_ORDER, OCCASIONS, periodShort, relievingBodyText,
 } from '@/utils/certificates/relievingOrder';
 import { exportReportToExcel } from '@/utils/exportUtils';
-import type { RelievingOccasion, RelievingOrder } from '@/types';
+import type { RelievingOccasion, RelievingOrder, StaffDetailsForm } from '@/types';
 import { FIELD } from './certFormKit';
 import { RelievingOrderModal } from './RelievingOrderModal';
 
@@ -26,6 +26,7 @@ export function RelievingOrdersView() {
   const { showToast } = useToast();
 
   const [orders, setOrders] = useState<RelievingOrder[]>([]);
+  const [forms, setForms] = useState<Map<string, StaffDetailsForm>>(new Map());
   const [loading, setLoading] = useState(true);
   const [year, setYear] = useState('');
   const [occasion, setOccasion] = useState<RelievingOccasion | ''>('');
@@ -37,7 +38,15 @@ export function RelievingOrdersView() {
 
   const load = useCallback(async () => {
     try {
-      setOrders(await getRelievingOrders());
+      const [list, details] = await Promise.all([
+        getRelievingOrders(),
+        getStaffDetailForms().catch(() => {
+          showToast('error', 'Details of Staff could not be loaded, so orders will print without them');
+          return [];
+        }),
+      ]);
+      setOrders(list);
+      setForms(new Map(details.map((f) => [f.id, f])));
     } catch {
       showToast('error', 'Failed to load relieving orders');
     } finally {
@@ -71,7 +80,7 @@ export function RelievingOrdersView() {
 
   function print(list: RelievingOrder[]) {
     const sorted = [...list].sort((a, b) => a.refYear - b.refYear || a.serial - b.serial);
-    openPrintHtml(buildRelievingOrderHTML(sorted));
+    openPrintHtml(buildRelievingOrderHTML(sorted, (o) => forms.get(o.id)));
   }
 
   function exportExcel() {
@@ -170,7 +179,10 @@ export function RelievingOrdersView() {
           ) : filtered.map((o) => (
             <Tr key={o.id}>
               <Td><input type="checkbox" aria-label={`Select ${o.refNo}`} checked={selected.has(o.id)} onChange={() => toggle(o.id)} /></Td>
-              <Td className="text-xs font-semibold whitespace-nowrap">{o.refNo}</Td>
+              <Td className="text-xs font-semibold whitespace-nowrap">
+                {o.refNo}
+                {forms.has(o.id) && <span className="block text-[10px] font-medium text-sky-600" title="Printed together with this order">+ Details of Staff</span>}
+              </Td>
               <Td className="text-xs whitespace-nowrap">{dmy(o.issueDate)}</Td>
               <Td>
                 <span className="font-medium">{o.salutation} {o.name}</span>
@@ -214,6 +226,7 @@ export function RelievingOrdersView() {
           <>
             Delete <strong>{deleteTarget?.refNo}</strong> issued to <strong>{deleteTarget?.name}</strong>? This cannot be undone.
             If it has the latest serial number, that number will be used again for the next order.
+            {deleteTarget && forms.has(deleteTarget.id) && ' Its Details of Staff form is kept in the Details of Staff tab.'}
           </>
         }
         confirmLabel="Delete"

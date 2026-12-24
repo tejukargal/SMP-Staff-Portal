@@ -1,10 +1,12 @@
 import type React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RelievingOrdersView } from '@/components/certificates/RelievingOrdersView';
+import { StaffDetailsView } from '@/components/certificates/StaffDetailsView';
 
 // Each certificate the portal issues is one tab. The tab is kept in the URL (?tab=).
 const CERT_TABS: { key: string; label: string; View: React.ComponentType }[] = [
   { key: 'relieving', label: 'Relieving Orders', View: RelievingOrdersView },
+  { key: 'staff-details', label: 'Details of Staff', View: StaffDetailsView },
 ];
 
 export default function Certificates() {

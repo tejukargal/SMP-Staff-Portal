@@ -1,7 +1,8 @@
 import type {
-  RelievingDetails, RelievingOccasion, RelievingOrder, RelievingPerson, RelievingPeriodMode,
+  RelievingDetails, RelievingOccasion, RelievingOrder, RelievingPerson, RelievingPeriodMode, StaffDetails,
 } from '@/types';
-import { buildLetterDocument, dmy, esc } from './letterhead';
+import { buildPrintDocument, dmy, esc, letterPage } from './letterhead';
+import { STAFF_DETAILS_CSS, staffDetailsPage } from './staffDetails';
 
 /** Stands for the staff member's details in the order text. */
 export const STAFF_MARK = '{staff}';
@@ -124,16 +125,24 @@ const CSS = `
 
 export type RelievingContent = RelievingPerson & RelievingDetails & Pick<RelievingOrder, 'refNo'>;
 
-export function buildRelievingOrderHTML(orders: RelievingContent[]): string {
+/** Each order is followed by the person's Details of Staff form, where `formOf` returns one. */
+export function buildRelievingOrderHTML<T extends RelievingContent>(
+  orders: T[],
+  formOf: (order: T) => StaffDetails | undefined = () => undefined,
+): string {
   const title = orders.length === 1 ? `Relieving Order - ${orders[0].name}` : `Relieving Orders (${orders.length})`;
-  return buildLetterDocument(title, CSS, orders.map((o) => ({
-    refNo: o.refNo,
-    issueDate: o.issueDate,
-    contentHTML: `
+  return buildPrintDocument(title, CSS + STAFF_DETAILS_CSS, orders.flatMap((o) => {
+    const form = formOf(o);
+    const letter = letterPage({
+      refNo: o.refNo,
+      issueDate: o.issueDate,
+      contentHTML: `
       <div class="to">To,<br>${esc(o.addressee.trim()).replace(/\r?\n/g, '<br>')}</div>
       <p class="body">${bodyHTML(o)}</p>
       <div class="sign">PRINCIPAL</div>`,
-  })));
+    });
+    return form ? [letter, staffDetailsPage(form)] : [letter];
+  }));
 }
 
 function lastDay(d: Period): string {

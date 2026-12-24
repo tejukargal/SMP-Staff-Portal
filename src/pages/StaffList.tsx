@@ -11,6 +11,7 @@ import { LeaveModal } from '@/components/staff/LeaveModal';
 import { LicModal } from '@/components/staff/LicModal';
 import { SalaryCertificateModal } from '@/components/staff/SalaryCertificateModal';
 import { RelievingOrderModal } from '@/components/certificates/RelievingOrderModal';
+import { StaffDetailsModal } from '@/components/certificates/StaffDetailsModal';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -41,6 +42,7 @@ export default function StaffList() {
   const [licTarget, setLicTarget]     = useState<StaffRecord | null>(null);
   const [certTarget, setCertTarget]   = useState<StaffRecord | null>(null);
   const [relieveTarget, setRelieveTarget] = useState<StaffRecord | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<StaffRecord | null>(null);
 
   const filtered = useMemo(() => {
     const q = filters.search.trim().toUpperCase();
@@ -177,6 +179,7 @@ export default function StaffList() {
         onLic={(s) => setLicTarget(s)}
         onCertificate={(s) => setCertTarget(s)}
         onRelieve={(s) => setRelieveTarget(s)}
+        onStaffDetails={(s) => setDetailsTarget(s)}
         className="flex-1 min-h-0"
       />
 
@@ -229,6 +232,16 @@ export default function StaffList() {
             showToast('success', `Relieving order saved: ${orders.map((o) => o.refNo).join(', ')}`);
             refetch();
           }}
+        />
+      )}
+
+      {/* Details of Staff form */}
+      {detailsTarget && (
+        <StaffDetailsModal
+          staff={staff}
+          initialStaff={detailsTarget}
+          onClose={() => setDetailsTarget(null)}
+          onSaved={(n) => showToast('success', n === 1 ? 'Details of Staff saved' : `${n} Details of Staff forms saved`)}
         />
       )}
 

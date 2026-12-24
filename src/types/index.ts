@@ -196,6 +196,35 @@ export interface RelievingOrder extends RelievingPerson, RelievingDetails {
   updatedAt: string;
 }
 
+/** The values printed on a "Details of Staff" form, as text so that any of them can be changed. */
+export interface StaffDetails {
+  examinerCode: string;
+  institutionName: string;
+  institutionCode: string;
+  employeeName: string;
+  designation: string;
+  branch: string;
+  basicPay: string;
+  employeeNo: string;
+  recipientId: string;
+  bankAccountNo: string;
+  ifsc: string;
+  bankName: string;
+  bankBranch: string;
+  accountType: string;
+}
+
+export interface StaffDetailsForm extends StaffDetails {
+  id: string;
+  staffId: string;
+  issueDate: string;
+  /** The relieving order it was issued with, if any (also this document's ID). */
+  orderId: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface LicPolicy {
   id?: string;
   policyNumber: string;
