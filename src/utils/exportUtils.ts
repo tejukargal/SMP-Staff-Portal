@@ -28,6 +28,8 @@ export function exportStaffToExcel(staff: StaffRecord[], filename = 'SMP_Staff_L
     'BANK ACCT NO':         s.bankAccountNo,
     'PAN':                  s.pan,
     'AADHAR':               s.aadhar,
+    'RECIPIENT ID':         s.recipientId ?? '',
+    'BIOMETRIC ID':         s.biometricId ?? '',
     'PAY SCALE':            s.payScale ?? '',
     'BASIC PAY':            s.basicPay ?? '',
   }));

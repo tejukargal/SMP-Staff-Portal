@@ -4,6 +4,7 @@ import {
   collectionGroup,
   doc,
   getDocs,
+  getDocsFromServer,
   getDoc,
   addDoc,
   setDoc,
@@ -40,6 +41,12 @@ export async function getAllStaff(): Promise<StaffRecord[]> {
   return snap.docs.map(staffFromDoc);
 }
 
+/** Bypasses the offline cache; fails when there is no connection. */
+export async function getAllStaffFromServer(): Promise<StaffRecord[]> {
+  const snap = await getDocsFromServer(query(collection(db, 'staff'), orderBy('sl', 'asc')));
+  return snap.docs.map(staffFromDoc);
+}
+
 export async function getStaffById(id: string): Promise<StaffRecord | null> {
   const snap = await getDoc(doc(db, 'staff', id));
   if (!snap.exists()) return null;
@@ -65,6 +72,20 @@ export async function updateStaff(
     ...data,
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Updates several existing staff records, writing only the fields given for each. */
+export async function updateStaffBatch(
+  updates: { id: string; data: Partial<Omit<StaffRecord, 'id' | 'createdAt' | 'updatedAt'>> }[]
+): Promise<void> {
+  const CHUNK = 450;
+  for (let i = 0; i < updates.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    updates.slice(i, i + CHUNK).forEach(({ id, data }) => {
+      batch.update(doc(db, 'staff', id), { ...data, updatedAt: serverTimestamp() });
+    });
+    await batch.commit();
+  }
 }
 
 export async function deleteStaff(id: string): Promise<void> {

@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Download, FileText, FileUp } from 'lucide-react';
+import { Plus, Download, FileText, FileUp, UserCheck } from 'lucide-react';
 import { useStaff } from '@/hooks/useStaff';
 import { useRole } from '@/hooks/useRole';
 import { StaffFilters, type StaffFiltersState } from '@/components/staff/StaffFilters';
 import { StaffTable } from '@/components/staff/StaffTable';
 import { ImportModal } from '@/components/staff/ImportModal';
+import { UpdateDetailsModal } from '@/components/staff/UpdateDetailsModal';
 import { LeaveModal } from '@/components/staff/LeaveModal';
 import { LicModal } from '@/components/staff/LicModal';
 import { SalaryCertificateModal } from '@/components/staff/SalaryCertificateModal';
@@ -35,6 +36,7 @@ export default function StaffList() {
   const [deleteTarget, setDeleteTarget] = useState<StaffRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
   const [leaveTarget, setLeaveTarget] = useState<StaffRecord | null>(null);
   const [licTarget, setLicTarget]     = useState<StaffRecord | null>(null);
   const [certTarget, setCertTarget]   = useState<StaffRecord | null>(null);
@@ -108,6 +110,10 @@ export default function StaffList() {
               <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
                 <FileUp className="w-3.5 h-3.5" />
                 Import
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setUpdateOpen(true)}>
+                <UserCheck className="w-3.5 h-3.5" />
+                Update Details
               </Button>
               <Button size="sm" onClick={() => navigate('/staff/new')}>
                 <Plus className="w-3.5 h-3.5" />
@@ -221,6 +227,17 @@ export default function StaffList() {
           onClose={() => setRelieveTarget(null)}
           onSaved={(orders) => {
             showToast('success', `Relieving order saved: ${orders.map((o) => o.refNo).join(', ')}`);
+            refetch();
+          }}
+        />
+      )}
+
+      {/* Update existing staff from Excel */}
+      {updateOpen && (
+        <UpdateDetailsModal
+          onClose={() => setUpdateOpen(false)}
+          onUpdated={(count) => {
+            showToast('success', `${count} staff record${count === 1 ? '' : 's'} updated`);
             refetch();
           }}
         />

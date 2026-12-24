@@ -106,6 +106,10 @@ Vacancy stats on the Dashboard and VacancyRegister are computed at runtime: `san
 
 Firestore access is in `src/firebase/certificates.ts` (not `firestore.ts`). Serials are claimed in a transaction through `counters/est__{year}`; establishment certificates should share this series. Serial `0` means the reference has no number.
 
+### Updating Existing Staff from Excel
+
+Staff List → **Import** only adds new staff (existing Emp IDs are skipped). **Update Details** (`UpdateDetailsModal`, logic in `src/utils/staffDetailsImport.ts`) fills blank details on existing staff: Recipient ID, Biometric ID, Aadhaar, PAN, bank, phone, email, caste, category. Rows match by Emp ID (leading zeros ignored) and name; differing values are kept unless ticked. Biometric ID is always the last 8 digits of the Aadhaar.
+
 ### Enums & Constants (`src/constants/enums.ts`)
 
 Central source for `DESIGNATIONS`, `DEPARTMENTS`, `STATUSES`, `PAY_SCALES`, `MONTHS`, `DEPT_COLORS`, and label maps for vacancy reasons and appointment types. Always import from here rather than defining inline.
